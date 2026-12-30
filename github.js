@@ -28,7 +28,7 @@
     var h = { 'Accept': accetta || 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
     if (this.token) h.Authorization = 'Bearer ' + this.token;
     if (corpo) h['Content-Type'] = 'application/json';
-    return fetch(this.base + url, { method: metodo, headers: h, body: corpo ? JSON.stringify(corpo) : undefined, cache: 'no-store' })
+    return fetch(this.base + url, { method: metodo, headers: h, body: corpo ? JSON.stringify(corpo) : undefined, cache: 'no-cache' })
       .then(function (r) {
         if (r.status === 401) throw errore('Chiave GitHub non valida o scaduta. Tocca Esci e inseriscine una nuova.', 401);
         if (r.status === 403) throw errore('GitHub ha rifiutato l\'accesso (permessi della chiave o troppe richieste).', 403);
@@ -48,6 +48,28 @@
     return this.chiama('GET', R + '/git/trees/' + (ramo || REPO.ramo) + '?recursive=1')
       .then(function (r) { return r.json(); })
       .then(function (j) { return j.tree.filter(function (x) { return x.type === 'blob'; }); });
+  };
+
+  // Un livello solo di una cartella: ramo oppure sha. Pesa pochissimo anche se il repository cresce.
+  Client.prototype.cartella = function (sha) {
+    return this.chiama('GET', R + '/git/trees/' + sha).then(function (r) { return r.json(); }).then(function (j) { return j.tree; });
+  };
+
+  // Testi di intere cartelle in UNA richiesta: { sha: testo }. Se non riesce si torna ai singoli file.
+  Client.prototype.testi = function (ramo, cartelle) {
+    var q = 'query{repository(owner:"' + REPO.proprietario + '",name:"' + REPO.nome + '"){' + cartelle.map(function (c, i) {
+      return 'c' + i + ':object(expression:' + JSON.stringify(ramo + ':' + c) + '){...on Tree{entries{object{...on Blob{oid text isTruncated}}}}}';
+    }).join(' ') + '}}';
+    return this.chiama('POST', '/graphql', { query: q }).then(function (r) { return r.json(); }).then(function (j) {
+      var out = {}, rep = (j.data && j.data.repository) || {};
+      Object.keys(rep).forEach(function (k) {
+        ((rep[k] && rep[k].entries) || []).forEach(function (e) {
+          var o = e.object;
+          if (o && o.oid && o.text != null && !o.isTruncated) out[o.oid] = o.text;
+        });
+      });
+      return out;
+    });
   };
 
   Client.prototype.leggi = function (percorso, ramo) {

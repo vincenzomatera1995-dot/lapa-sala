@@ -10,12 +10,17 @@
   const MAX_MB = 20, MOSTRA = 120;
   const S = {
     client: null, prova: false, messaggi: [], sospesi: [], testi: {}, compiti: {}, decisioni: [], esiti: {},
-    vivo: null, vista: 'chat', file: [], firmaChat: '', firmaMain: '', foto: {}, errore: '', mainAlle: 0, gira: false
+    vivo: null, vista: 'chat', file: [], firmaChat: '', giorni: {}, firmaMain: '', foto: {}, errore: '', mainAlle: 0, gira: false
   };
 
   // ---------- accesso ----------
   async function avvio() {
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+    if ('serviceWorker' in navigator) {
+      // Versione nuova dell'app: si ricarica da sola, ma solo prima di entrare (dopo servirebbe di nuovo il PIN).
+      const cera = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (cera && !S.client && !$('in-pin').value && !$('in-token').value) location.reload(); });
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
     eventi();
     if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
       try { S.prova = (await (await fetch('api/prova-locale')).json()).locale === true; } catch (e) { /* non e' la prova */ }
@@ -54,6 +59,7 @@
     $('accesso').hidden = true;
     $('app').hidden = false;
     S.sospesi = leggiLS(SOSPESI, []);
+    subito();
     disegnaChat(true);
     giro();
   }
@@ -82,37 +88,58 @@
     S.gira = false;
     presenza();
     clearTimeout(timer);
-    if (!document.hidden) timer = setTimeout(giro, inAttesa() ? 5000 : 15000);
+    if (!document.hidden) timer = setTimeout(giro, inAttesa() ? 3000 : 12000);
   }
 
   async function aggiornaChat() {
-    let albero = [];
-    try { albero = await S.client.albero('chat'); } catch (e) { if (e.codice !== 404 && e.codice !== 409) throw e; S.senzaChat = true; }
-    if (albero.length) S.senzaChat = false;
+    let radice = [];
+    try { radice = await S.client.cartella('chat'); } catch (e) { if (e.codice !== 404 && e.codice !== 409) throw e; S.senzaChat = true; }
+    if (radice.length) S.senzaChat = false;
     S.client.leggi('stato.json', 'chat-vivo').then((f) => { S.vivo = JSON.parse(f.testo); presenza(); }).catch(() => {});
-    const voci = albero.filter((f) => /^messaggi\/.+\.json$/.test(f.path)).sort((a, b) => (nome(a.path) < nome(b.path) ? -1 : 1)).slice(-MOSTRA);
-    const firma = voci.map((v) => v.sha).join();
-    if (firma === S.firmaChat) return;
-    const testi = await scarica(voci, 'chat');
+    const cart = radice.find((f) => f.path === 'messaggi');
+    if (!cart || cart.sha === S.firmaChat) return;
+    // Solo gli ultimi giorni che servono; un giorno gia' visto (stesso sha) non si richiede.
+    const giorni = (await S.client.cartella(cart.sha)).filter((f) => f.type === 'tree').sort((x, y) => (x.path < y.path ? 1 : -1));
+    let voci = [];
+    for (const g of giorni) {
+      S.giorni[g.sha] = S.giorni[g.sha] || (await S.client.cartella(g.sha)).filter((f) => /\.json$/.test(f.path))
+        .map((f) => ({ path: 'messaggi/' + g.path + '/' + f.path, sha: f.sha }));
+      voci = S.giorni[g.sha].concat(voci);
+      if (voci.length >= MOSTRA) break;
+    }
+    voci = voci.sort((x, y) => (nome(x.path) < nome(y.path) ? -1 : 1)).slice(-MOSTRA);
+    applicaChat(voci, await scarica(voci, 'chat'));
+    S.firmaChat = cart.sha;
+    S.mainAlle = 0; // una risposta spesso porta compiti nuovi
+  }
+
+  function applicaChat(voci, testi) {
     S.messaggi = voci.map((v) => {
       try { return Object.assign(JSON.parse(testi[v.path]), { id: nome(v.path).replace('.json', '') }); } catch (e) { return null; }
     }).filter(Boolean);
-    S.firmaChat = firma;
     const ids = new Set(S.messaggi.map((m) => m.id));
     S.sospesi = S.sospesi.filter((m) => !ids.has(m.id));
     scriviLS(SOSPESI, S.sospesi);
-    S.mainAlle = 0; // una risposta spesso porta compiti nuovi
     disegnaChat(); disegnaSi();
   }
 
   async function aggiornaMain() {
-    const albero = await S.client.albero();
-    const voci = albero.filter((f) => FISSI.includes(f.path) || /^compiti\/[^_/][^/]*\.md$/.test(f.path));
+    const radice = await S.client.cartella('main'), sha = {};
     S.mainAlle = Date.now();
-    const firma = voci.map((v) => v.sha).join();
+    radice.forEach((f) => { sha[f.path] = f.sha; });
+    const dentro = ['compiti', 'coda_stampa', 'amministrazione'];
+    const firma = dentro.concat('decisioni.md').map((p) => sha[p]).join();
     if (firma === S.firmaMain) return;
-    S.testi = await scarica(voci, 'main');
+    const liste = await Promise.all(dentro.map((d) => (sha[d] ? S.client.cartella(sha[d]) : [])));
+    const voci = liste.flatMap((l, i) => l.filter((f) => f.type === 'blob').map((f) => ({ path: dentro[i] + '/' + f.path, sha: f.sha })))
+      .concat({ path: 'decisioni.md', sha: sha['decisioni.md'] })
+      .filter((f) => f.sha && (FISSI.includes(f.path) || /^compiti\/[^_/][^/]*\.md$/.test(f.path)));
+    applicaMain(await scarica(voci, 'main'));
     S.firmaMain = firma;
+  }
+
+  function applicaMain(testi) {
+    S.testi = testi;
     S.compiti = {};
     Object.keys(S.testi).filter((p) => p.startsWith('compiti/')).forEach((p) => { S.compiti[p] = D.parseCompito(p, S.testi[p]); });
     const md = S.testi['decisioni.md'] || '';
@@ -124,19 +151,37 @@
     disegnaChat(); disegnaSi(); disegnaLavori();
   }
 
+  // Appena entri vedi subito l'ultima situazione salvata sul telefono, poi arrivano le novita'.
+  function subito() {
+    ['main', 'chat'].forEach((q) => {
+      const c = leggiLS(CACHE + q, {}), voci = c.voci || [], testi = {};
+      if (!voci.length || !c.testi) return;
+      voci.forEach((v) => { testi[v.path] = c.testi[v.sha]; });
+      if (voci.some((v) => testi[v.path] == null)) return;
+      if (q === 'main') applicaMain(testi); else applicaChat(voci, testi);
+    });
+  }
+
   const nome = (p) => p.split('/').pop();
 
-  // Scarica solo i file cambiati: la memoria del telefono e' per impronta (sha).
+  // Scarica solo i file cambiati. Se sono tanti, una richiesta sola per tutte le cartelle.
   async function scarica(voci, quale) {
-    const vecchia = leggiLS(CACHE + quale, {}), nuova = {}, out = {}, coda = voci.slice();
+    const vecchia = leggiLS(CACHE + quale, {}).testi || {}, nuova = {}, out = {};
+    const mancano = voci.filter((v) => vecchia[v.sha] == null);
+    let insieme = {};
+    if (mancano.length > 4) {
+      const cartelle = [...new Set(mancano.map((v) => v.path.slice(0, Math.max(0, v.path.lastIndexOf('/')))))].slice(0, 20);
+      try { insieme = await S.client.testi(quale, cartelle); } catch (e) { if (e.codice === 401) throw e; }
+    }
+    const coda = voci.slice();
     await Promise.all([0, 1, 2, 3, 4, 5].map(async () => {
       let v;
       while ((v = coda.shift())) {
-        const t = vecchia[v.sha] != null ? vecchia[v.sha] : await S.client.blob(v.sha);
+        const t = vecchia[v.sha] != null ? vecchia[v.sha] : insieme[v.sha] != null ? insieme[v.sha] : await S.client.blob(v.sha);
         nuova[v.sha] = out[v.path] = t;
       }
     }));
-    scriviLS(CACHE + quale, nuova);
+    scriviLS(CACHE + quale, { voci, testi: nuova });
     return out;
   }
 

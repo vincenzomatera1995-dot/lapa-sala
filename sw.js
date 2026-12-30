@@ -1,11 +1,11 @@
 /* Service worker della piattaforma: tiene in memoria solo i file dell'app (non i dati),
    cosi' la pagina si apre subito anche con rete lenta. I dati arrivano sempre freschi. */
 'use strict';
-const VERSIONE = 'lapa-piattaforma-v1';
+const VERSIONE = 'lapa-piattaforma-v2';
 const GUSCIO = ['./', 'index.html', 'stile.css', 'dati.js', 'github.js', 'app.js', 'icona.svg', 'icona-192.png', 'icona-512.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSIONE).then((c) => c.addAll(GUSCIO)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSIONE).then((c) => c.addAll(GUSCIO.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
