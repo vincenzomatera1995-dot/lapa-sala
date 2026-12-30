@@ -1,4 +1,4 @@
-/* Sala di controllo Lapa 3D - lettura dei file del repository.
+/* Piattaforma Lapa 3D - lettura dei file del repository.
    Solo funzioni pure: nessuna rete, nessun segreto. Usato dal browser
    (window.LapaDati) e dai test con Node (module.exports). */
 (function (root) {
@@ -104,7 +104,7 @@
     switch (stato) {
       case 'DA FARE': return 'in attesa';
       case 'IN CORSO': return 'in corso';
-      case 'DA VERIFICARE': return 'fatto';
+      case 'DA VERIFICARE': return 'da controllare';
       case 'FATTO': return 'fatto';
       case 'BLOCCATO': return 'bloccato';
       default: return 'in attesa';
@@ -217,64 +217,9 @@
         'Claude Amministrazione riporta poi l\'esito nella tabella sopra.\n\n' +
         '| Data e ora | Decisione | Esito di Vincenzo | Nota |\n|---|---|---|---|';
     }
-    var esito = voce.approvato ? 'sì, approvato dalla sala' : 'no, rifiutato dalla sala';
+    var esito = voce.approvato ? 'sì, approvato dalla piattaforma' : 'no, rifiutato dalla piattaforma';
     testo += '\n| ' + dataIt(voce.quando) + ' | ' + cellaSicura(voce.testo) + ' [' + voce.id + '] | ' + esito + ' | ' + cellaSicura(voce.nota || '—') + ' |';
     return testo + '\n';
-  }
-
-  function slug(s) {
-    var t = String(s).toLowerCase()
-      .replace(/[àáâä]/g, 'a').replace(/[èéêë]/g, 'e').replace(/[ìíîï]/g, 'i')
-      .replace(/[òóôö]/g, 'o').replace(/[ùúûü]/g, 'u')
-      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-    return t.split('-').slice(0, 5).join('-') || 'ordine';
-  }
-
-  // Un ordine di Vincenzo diventa un compito in compiti/ nel formato
-  // che le sentinelle riconoscono (Assegnato a + Stato: DA FARE).
-  function creaOrdine(o) {
-    var d = o.quando || new Date();
-    function due(n) { return (n < 10 ? '0' : '') + n; }
-    var giorno = d.getFullYear() + '-' + due(d.getMonth() + 1) + '-' + due(d.getDate());
-    var ora = due(d.getHours()) + due(d.getMinutes()) + due(d.getSeconds());
-    var dest = DESTINATARI.filter(function (x) { return x.id === o.destinatario; })[0];
-    if (!dest) throw new Error('Destinatario sconosciuto');
-    var tipo = TIPI.indexOf(o.tipo) >= 0 ? o.tipo : 'altro';
-    var testo = String(o.testo || '').replace(/\r\n/g, '\n').trim();
-    if (testo.length < 3) throw new Error('Scrivi cosa ti serve');
-    var prime = testo.split(/\s+/).slice(0, 8).join(' ');
-    var codice = giorno + '_ordine-' + ora + '-' + slug(prime);
-    var percorso = 'compiti/' + codice + '.md';
-    var md = [
-      '# Compito: ordine di Vincenzo - ' + prime.replace(/[#\r\n]/g, ' '),
-      '',
-      '- **Codice:** ' + codice,
-      '- **Scritto da:** Vincenzo, dalla sala di controllo · **Data:** ' + giorno,
-      '- **Assegnato a:** ' + dest.nome,
-      '- **Stato:** DA FARE',
-      '- **Tipo:** ' + tipo,
-      '- **Origine:** sala di controllo',
-      '- **Limite tentativi:** 3',
-      '',
-      '## Richiesta',
-      testo.split('\n').map(function (r) { return r.replace(/^#/, '\\#'); }).join('\n'),
-      '',
-      '## Regole',
-      'Valgono REGOLE.md, CLAUDE.md ed errori.md. Niente pubblicazioni, vendite, spese',
-      'o contatti con clienti senza approvazione di Vincenzo in decisioni.md.',
-      'Se serve lavoro fisico o un\'approvazione: stato DA VERIFICARE con cosa serve.',
-      '',
-      '## Criteri di prova',
-      '- [ ] Richiesta eseguita, oppure motivo del blocco scritto sotto',
-      '- [ ] Risposta e percorsi dei file scritti nella sezione Risposta',
-      '- [ ] Stato aggiornato, commit e push',
-      '',
-      '## Risposta',
-      '(scrive qui chi esegue: risultato in parole semplici e percorsi dei file nel repository;',
-      'la sala di controllo mostra questa sezione a Vincenzo)',
-      ''
-    ].join('\n');
-    return { percorso: percorso, codice: codice, contenuto: md, destinatario: dest.nome };
   }
 
   // Coda di stampa: righe con codice e stato.
@@ -442,13 +387,24 @@
     });
   }
 
+  // Preventivi registrati: "### data · prodotto · BOZZA".
+  function preventivi(md) {
+    var out = [];
+    String(md || '').split(/\n(?=### )/).forEach(function (b) {
+      var m = /^### (\d{4}-\d{2}-\d{2})\s*·\s*(.+)/.exec(b);
+      if (!m) return;
+      out.push({ data: m[1], titolo: pulisci(m[2]), prezzo: campo(b, 'Prezzo proposto'), approvato: campo(b, 'Approvato da Vincenzo'), testo: b.replace(/^### .*\n/, '').trim() });
+    });
+    return out.reverse();
+  }
+
   var api = {
     STATI: STATI, DESTINATARI: DESTINATARI, TIPI: TIPI,
     campo: campo, sezione: sezione, parseCompito: parseCompito, statoOrdine: statoOrdine,
     tabelle: tabelle, decisioniInAttesa: decisioniInAttesa, aggiungiApprovazione: aggiungiApprovazione,
-    idDecisione: idDecisione, creaOrdine: creaOrdine, serveTe: serveTe, parseCSV: parseCSV,
+    idDecisione: idDecisione, serveTe: serveTe, parseCSV: parseCSV,
     semaforo: semaforo, progetti: progetti, errori: errori, piano: piano, righeVere: righeVere,
-    totaleRiga: totaleRiga, magazzino: magazzino, pulisci: pulisci, coda: coda, autoreCommit: autoreCommit
+    totaleRiga: totaleRiga, magazzino: magazzino, pulisci: pulisci, coda: coda, preventivi: preventivi, autoreCommit: autoreCommit
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.LapaDati = api;

@@ -1,4 +1,4 @@
-/* Sala di controllo Lapa 3D - collegamento al repository GitHub.
+/* Piattaforma Lapa 3D - collegamento al repository GitHub.
    Il token NON e' mai nel codice: lo inserisce Vincenzo sul suo telefono,
    resta cifrato con il suo PIN nel telefono e in chiaro solo in memoria. */
 (function (root) {
@@ -44,19 +44,19 @@
   var R = '/repos/' + REPO.proprietario + '/' + REPO.nome;
 
   // Elenco di tutti i file in una chiamata sola.
-  Client.prototype.albero = function () {
-    return this.chiama('GET', R + '/git/trees/' + REPO.ramo + '?recursive=1')
+  Client.prototype.albero = function (ramo) {
+    return this.chiama('GET', R + '/git/trees/' + (ramo || REPO.ramo) + '?recursive=1')
       .then(function (r) { return r.json(); })
       .then(function (j) { return j.tree.filter(function (x) { return x.type === 'blob'; }); });
   };
 
-  Client.prototype.leggi = function (percorso) {
-    return this.chiama('GET', R + '/contents/' + percorsoUrl(percorso) + '?ref=' + REPO.ramo)
+  Client.prototype.leggi = function (percorso, ramo) {
+    return this.chiama('GET', R + '/contents/' + percorsoUrl(percorso) + '?ref=' + (ramo || REPO.ramo))
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (j.content == null || j.encoding !== 'base64' || (j.size > 0 && !j.content)) {
           // file oltre 1 MB: si legge grezzo
-          return this.grezzo(percorso).then(function (b) { return b.text(); })
+          return this.grezzo(percorso, ramo).then(function (b) { return b.text(); })
             .then(function (t) { return { testo: t, sha: j.sha }; });
         }
         return { testo: testoDaB64(j.content), sha: j.sha };
@@ -79,8 +79,8 @@
       });
   };
 
-  Client.prototype.grezzo = function (percorso) {
-    return this.chiama('GET', R + '/contents/' + percorsoUrl(percorso) + '?ref=' + REPO.ramo, null, 'application/vnd.github.raw')
+  Client.prototype.grezzo = function (percorso, ramo) {
+    return this.chiama('GET', R + '/contents/' + percorsoUrl(percorso) + '?ref=' + (ramo || REPO.ramo), null, 'application/vnd.github.raw')
       .then(function (r) { return r.blob(); });
   };
 
@@ -88,6 +88,22 @@
     var corpo = { message: messaggio, content: b64daTesto(testo), branch: REPO.ramo };
     if (sha) corpo.sha = sha;
     return this.chiama('PUT', R + '/contents/' + percorsoUrl(percorso), corpo).then(function (r) { return r.json(); });
+  };
+
+  // File nuovo sul ramo della chat (contenuto gia' in base64). Se due scritture si
+  // accavallano GitHub risponde 409: si riprova da soli.
+  Client.prototype.aggiungi = function (percorso, base64, messaggio, ramo) {
+    var self = this, n = 0;
+    function giro() {
+      n++;
+      return self.chiama('PUT', R + '/contents/' + percorsoUrl(percorso), { message: messaggio, content: base64, branch: ramo })
+        .then(function (r) { return r.json(); })
+        .catch(function (e) {
+          if (e.codice === 409 && n < 5) return new Promise(function (ok) { setTimeout(ok, 400 * n); }).then(giro);
+          throw e;
+        });
+    }
+    return giro();
   };
 
   // Lettura + modifica + scrittura con un nuovo tentativo se il file e' cambiato.
@@ -139,5 +155,5 @@
     cancella: function () { localStorage.removeItem(CHIAVE_LS); }
   };
 
-  root.LapaGitHub = { Client: Client, Cassaforte: Cassaforte, REPO: REPO };
+  root.LapaGitHub = { b64: b64daTesto, Client: Client, Cassaforte: Cassaforte, REPO: REPO };
 })(this);

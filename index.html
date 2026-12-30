@@ -1,98 +1,75 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' blob: data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#0d0b08">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
-<meta name="apple-mobile-web-app-title" content="Lapa Sala">
-<title>Lapa 3D · Sala di controllo</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14181b" media="(prefers-color-scheme: dark)">
+<title>Lapa 3D</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icona.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icona-192.png">
 <link rel="stylesheet" href="stile.css">
 </head>
 <body>
-<header class="testa">
-  <img src="icona.svg" alt="" class="logo" width="40" height="40">
-  <div class="titolo">
-    <div class="nome">LAPA&nbsp;3D<span class="cursore">_</span></div>
-    <div class="sotto" id="stato-sync">sala di controllo · in avvio</div>
-  </div>
-  <button class="tasto-piccolo" id="aggiorna" aria-label="Aggiorna">⟳</button>
-</header>
 
-<!-- Accesso: chiave GitHub cifrata col PIN, solo su questo telefono -->
-<section id="accesso" class="pannello nascosto">
-  <h2>&gt; accesso</h2>
-  <div id="accesso-nuovo" class="nascosto">
-    <p>Primo accesso da questo telefono. Incolla la chiave GitHub (fine-grained, solo repository <b>stampa3d-azienda</b>) e scegli un PIN. La chiave resta cifrata solo su questo telefono.</p>
-    <label>Chiave GitHub<input id="in-token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_..."></label>
-    <label>PIN (almeno 6 cifre)<input id="in-pin1" type="password" inputmode="numeric" autocomplete="new-password"></label>
-    <label>Ripeti PIN<input id="in-pin2" type="password" inputmode="numeric" autocomplete="new-password"></label>
-    <button class="tasto grande" id="salva-chiave">ENTRA</button>
-  </div>
-  <div id="accesso-pin" class="nascosto">
-    <p>Inserisci il PIN.</p>
-    <label>PIN<input id="in-pin" type="password" inputmode="numeric" autocomplete="current-password"></label>
-    <button class="tasto grande" id="apri-pin">ENTRA</button>
-    <button class="tasto-link" id="dimentica">Ho perso il PIN: cancella la chiave da questo telefono</button>
-  </div>
-  <p class="errore" id="accesso-errore"></p>
-</section>
-
-<main id="sala" class="nascosto">
-  <section class="squadra" id="squadra" aria-label="Squadra"></section>
-
-  <section class="vista" id="v-serve">
-    <div class="cruscotto" id="cruscotto"></div>
-    <div id="lista-serve"></div>
-  </section>
-
-  <section class="vista nascosto" id="v-ordine">
-    <div class="pannello">
-      <h2>&gt; dai un ordine</h2>
-      <div class="etichetta">A chi</div>
-      <div class="scelte" id="sc-dest"></div>
-      <div class="etichetta">Che cosa</div>
-      <div class="scelte" id="sc-tipo"></div>
-      <label class="etichetta" for="in-ordine">Scrivi in parole semplici</label>
-      <textarea id="in-ordine" rows="4" maxlength="4000" placeholder="es. Mandami il file STL della medaglietta osso"></textarea>
-      <button class="tasto grande" id="invia-ordine">INVIA ORDINE</button>
-      <p class="nota" id="esito-ordine"></p>
-    </div>
-    <div id="lista-ordini"></div>
-  </section>
-
-  <section class="vista nascosto" id="v-compiti"></section>
-  <section class="vista nascosto" id="v-progetti"></section>
-  <section class="vista nascosto" id="v-soldi"></section>
-  <section class="vista nascosto" id="v-errori"></section>
-  <section class="vista nascosto" id="v-piano"></section>
-
-  <footer class="piede">
-    <button class="tasto-link" id="notifiche">Attiva avvisi</button> ·
-    <button class="tasto-link" id="esci">Esci</button>
-    <div>Fonte unica: repository stampa3d-azienda. La sala legge e mostra.</div>
-  </footer>
+<main id="accesso" class="accesso" hidden>
+  <img src="icona.svg" alt="" width="72" height="72">
+  <h1>Lapa 3D</h1>
+  <form id="f-pin" hidden>
+    <label for="in-pin">PIN</label>
+    <input id="in-pin" type="password" inputmode="numeric" autocomplete="off">
+    <button class="pieno">Entra</button>
+    <button type="button" class="testo" id="b-perso">Ho dimenticato il PIN</button>
+  </form>
+  <form id="f-nuovo" hidden>
+    <p>Solo la prima volta: incolla la chiave GitHub e scegli un PIN. La chiave resta su questo telefono, chiusa col PIN.</p>
+    <label for="in-token">Chiave GitHub</label>
+    <input id="in-token" type="password" autocomplete="off" placeholder="github_pat_…">
+    <label for="in-pin1">Scegli un PIN (almeno 6 cifre)</label>
+    <input id="in-pin1" type="password" inputmode="numeric" autocomplete="off">
+    <label for="in-pin2">Ripeti il PIN</label>
+    <input id="in-pin2" type="password" inputmode="numeric" autocomplete="off">
+    <button class="pieno">Entra</button>
+  </form>
+  <p id="accesso-errore" class="errore" role="alert"></p>
 </main>
 
-<nav class="barra-sotto nascosto" id="barra-sotto" aria-label="Sezioni">
-  <button data-vai="serve" class="attiva"><span class="ico">⬡</span>Serve te<span class="conta" id="conta-serve"></span></button>
-  <button data-vai="ordine"><span class="ico">✎</span>Ordina<span class="conta" id="conta-ordini"></span></button>
-  <button data-vai="compiti"><span class="ico">☰</span>Compiti<span class="conta rossa" id="conta-blocchi"></span></button>
-  <button data-vai="progetti"><span class="ico">◈</span>Progetti</button>
-  <button data-vai="soldi"><span class="ico">€</span>Soldi</button>
-</nav>
+<div id="app" hidden>
+  <header>
+    <div>
+      <h1>Lapa 3D</h1>
+      <p id="presenza" role="status"><i></i><span>Collegamento…</span></p>
+    </div>
+    <button id="b-menu" class="icona" aria-label="Altro"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></button>
+  </header>
 
-<div id="dettaglio" class="foglio nascosto" role="dialog" aria-modal="true">
-  <div class="foglio-testa"><span id="dettaglio-titolo"></span><button class="tasto-piccolo" id="chiudi-dettaglio" aria-label="Chiudi">✕</button></div>
-  <div id="dettaglio-corpo"></div>
+  <section id="v-chat" class="vista">
+    <div id="messaggi" aria-live="polite"></div>
+    <form id="scrivi">
+      <div id="scelti" hidden></div>
+      <div class="riga">
+        <button type="button" id="b-piu" class="icona" aria-label="Allega o chiedi un preventivo"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+        <textarea id="in-testo" rows="1" placeholder="Scrivi cosa ti serve" aria-label="Messaggio"></textarea>
+        <button id="b-invia" class="icona invia" aria-label="Invia"><svg viewBox="0 0 24 24"><path d="M5 12h13M12 5l7 7-7 7"/></svg></button>
+      </div>
+      <input id="in-file" type="file" multiple hidden>
+    </form>
+  </section>
+  <section id="v-si" class="vista pagina" hidden></section>
+  <section id="v-lavori" class="vista pagina" hidden></section>
+
+  <nav>
+    <button data-vai="chat" class="attivo"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg>Chat<b id="n-chat"></b></button>
+    <button data-vai="si"><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>Da approvare<b id="n-si"></b></button>
+    <button data-vai="lavori"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>Lavori</button>
+  </nav>
 </div>
+
+<dialog id="foglio"><div id="foglio-dentro"></div></dialog>
 
 <script src="dati.js"></script>
 <script src="github.js"></script>

@@ -1,7 +1,7 @@
-/* Service worker della sala: tiene in memoria solo i file dell'app (non i dati),
+/* Service worker della piattaforma: tiene in memoria solo i file dell'app (non i dati),
    cosi' la pagina si apre subito anche con rete lenta. I dati arrivano sempre freschi. */
 'use strict';
-const VERSIONE = 'lapa-sala-v1';
+const VERSIONE = 'lapa-piattaforma-v1';
 const GUSCIO = ['./', 'index.html', 'stile.css', 'dati.js', 'github.js', 'app.js', 'icona.svg', 'icona-192.png', 'icona-512.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
